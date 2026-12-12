@@ -134,6 +134,14 @@ export default function App() {
     setSelected(0);
   }, [layouts]);
 
+  // スマホ表示では生成後に提案リストまで自動スクロールする
+  // (3Dビューは上部に固定表示されるので、案の切替アニメーションも見える)
+  useEffect(() => {
+    if (layouts.length === 0) return;
+    if (!window.matchMedia("(max-width: 860px)").matches) return;
+    document.getElementById("proposals")?.scrollIntoView({ behavior: "smooth" });
+  }, [layouts]);
+
   const errors = validateInputs(room, openings, furniture);
   const canGenerate = !generating && errors.length === 0;
   // 3D表示は「生成に使った入力」に合わせる (フォーム編集中に表示がずれないように)。
@@ -175,6 +183,12 @@ export default function App() {
 
   return (
     <div className="app">
+      {/* スマホ用ヘッダー (PC表示では非表示。左パネルのタイトルと重複するため) */}
+      <header className="mobile-header">
+        <h1>RoomLayout Optimizer</h1>
+        <p className="subtitle">家具配置の自動提案</p>
+      </header>
+
       {/* 左: 入力パネル (ステップ3-2で編集可能に) */}
       <aside className="panel panel-left">
         <h1>RoomLayout Optimizer</h1>
@@ -301,7 +315,7 @@ export default function App() {
           generation={generation}
         />
         {layouts.length === 0 && !generating && (
-          <div className="view-hint">左パネルで条件を決めて「提案を生成」を押してください</div>
+          <div className="view-hint">条件を決めて「提案を生成」を押してください</div>
         )}
         {generating && (
           <div className="generating-overlay">
@@ -318,7 +332,7 @@ export default function App() {
       </main>
 
       {/* 右: 提案リスト */}
-      <aside className="panel panel-right">
+      <aside className="panel panel-right" id="proposals">
         <h2>提案</h2>
         {layouts.length === 0 && !generating && (
           <p className="value">「提案を生成」を押してください。</p>
@@ -367,6 +381,17 @@ export default function App() {
           </p>
         )}
       </aside>
+
+      {/* スマホ用: 画面下部に固定する生成ボタン (PC表示では非表示) */}
+      <div className="mobile-generate-bar">
+        <button
+          className="generate-button"
+          onClick={() => requestGenerate({ room, openings, furniture })}
+          disabled={!canGenerate}
+        >
+          {generating ? "生成中…" : "提案を生成"}
+        </button>
+      </div>
     </div>
   );
 }

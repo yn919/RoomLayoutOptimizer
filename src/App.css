@@ -2,7 +2,14 @@
   display: grid;
   grid-template-columns: 280px 1fr 320px;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
+}
+
+/* スマホ用ヘッダーと生成ボタンはPC表示では出さない */
+.mobile-header,
+.mobile-generate-bar {
+  display: none;
 }
 
 .panel {
@@ -388,4 +395,116 @@
   margin: 12px 0 0;
   font-size: 12px;
   color: #9c3a1e;
+}
+
+/* --- スマホ・狭い画面向けレイアウト ---
+   横並び3カラムは収まらないため縦並びにし、ページ全体をスクロールさせる。
+   3Dビューは上部に固定 (sticky) して、提案の切替アニメーションが
+   スクロール中も見えるようにする。生成ボタンは下部に固定する。 */
+@media (max-width: 860px) {
+  .app {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+    /* 下部固定の生成ボタンにコンテンツが隠れないようにする */
+    padding-bottom: 76px;
+  }
+
+  .mobile-header {
+    display: block;
+    order: 0;
+    padding: 14px 18px 10px;
+    background: #fbf9f5;
+    border-bottom: 1px solid #ddd5c6;
+  }
+
+  .mobile-header h1 {
+    font-size: 19px;
+    margin: 0 0 2px;
+    padding-left: 10px;
+    border-left: 4px solid #b4552d;
+    letter-spacing: 0.02em;
+  }
+
+  .mobile-header .subtitle {
+    margin: 0;
+    padding-left: 14px;
+  }
+
+  .view {
+    order: 1;
+    height: 52svh;
+    min-height: 320px;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: #f5f2ec;
+    border-bottom: 1px solid #ddd5c6;
+  }
+
+  .panel {
+    overflow: visible;
+    padding: 14px 16px;
+  }
+
+  .panel-right {
+    order: 2;
+    border-left: none;
+    /* 生成後の自動スクロールで固定3Dビューの下に提案が来るようにする */
+    scroll-margin-top: 52svh;
+  }
+
+  .panel-left {
+    order: 3;
+    border-right: none;
+    border-top: 1px solid #ddd5c6;
+  }
+
+  /* タイトルはモバイルヘッダーに出すので左パネル側は隠す */
+  .panel-left > h1,
+  .panel-left > .subtitle {
+    display: none;
+  }
+
+  .panel-left > h2:first-of-type {
+    margin-top: 2px;
+  }
+
+  .view-hint {
+    white-space: normal;
+    width: calc(100% - 32px);
+    text-align: center;
+    bottom: 12px;
+  }
+
+  /* 入力欄は16px以上にして、タップ時の自動ズームを防ぐ */
+  .field input,
+  .item-head select {
+    font-size: 16px;
+    padding: 8px;
+  }
+
+  .proposal-total {
+    font-size: 23px;
+  }
+
+  .mobile-generate-bar {
+    display: block;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    background: rgba(251, 249, 245, 0.96);
+    border-top: 1px solid #ddd5c6;
+  }
+
+  .mobile-generate-bar .generate-button {
+    margin-top: 0;
+    padding: 13px 0;
+    font-size: 15px;
+  }
 }
