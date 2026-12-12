@@ -1,3 +1,6 @@
+import { useRef } from "react";
+import * as THREE from "three";
+import { useFrame } from "@react-three/fiber";
 import type { Opening, Room, Wall } from "../engine/optimizer";
 import { MM } from "../three/coords";
 
@@ -6,6 +9,15 @@ const THICK = 0.08; // 壁の厚み (m)
 const SILL_H = 0.9; // 窓の下端
 const WINDOW_TOP = 2.1; // 窓の上端
 const DOOR_TOP = 2.05; // ドアの上端
+
+// 壁の外向き法線 (three座標の水平成分)。カメラがその壁の側にあると
+// 壁が視界を遮るため、カメラ側の壁を自動で薄くする。
+const WALL_NORMAL: Record<Wall, [number, number]> = {
+  north: [0, 1], // +Z
+  south: [0, -1], // -Z
+  west: [1, 0], // +X
+  east: [-1, 0], // -X
+};
 
 type SegKind = "wall" | "glass";
 interface Seg {
@@ -41,14 +53,24 @@ function wallSegments(lengthMm: number, openings: Opening[]): Seg[] {
   return segs;
 }
 
-function WallView({ room, wall, openings }: { room: Room; wall: Wall; openings: Opening[] }) {
+function WallView({
+  room,
+  wall,
+  openings,
+  groupRef,
+}: {
+  room: Room;
+  wall: Wall;
+  openings: Opening[];
+  groupRef: (g: THREE.Group | null) => void;
+}) {
   const horizontal = wall === "north" || wall === "south";
   const lengthMm = horizontal ? room.width : room.depth;
   const segs = wallSegments(lengthMm, openings);
   const W = room.width * MM;
   const D = room.depth * MM;
   return (
-    <group>
+    <group ref={groupRef}>
       {segs.map((s, i) => {
         const lenM = (s.to - s.from) * MM;
         const midMm = (s.from + s.to) / 2;
@@ -73,14 +95,27 @@ function WallView({ room, wall, openings }: { room: Room; wall: Wall; openings: 
           return (
             <mesh key={i} position={pos}>
               <boxGeometry args={[args[0] === THICK ? 0.02 : args[0], h, args[2] === THICK ? 0.02 : args[2]]} />
-              <meshStandardMaterial color="#9fc8e8" transparent opacity={0.45} roughness={0.15} />
+              <meshStandardMaterial
+                color="#9fc8e8"
+                transparent
+                opacity={0.45}
+                depthWrite={false}
+                roughness={0.15}
+                userData={{ baseOpacity: 0.45 }}
+              />
             </mesh>
           );
         }
         return (
-          <mesh key={i} position={pos} castShadow receiveShadow>
+          <mesh key={i} position={pos} receiveShadow>
             <boxGeometry args={args} />
-            <meshStandardMaterial color="#e9e3d7" roughness={0.95} />
+            <meshStandardMaterial
+              color="#e9e3d7"
+              roughness={0.95}
+              transparent
+              depthWrite={false}
+              userData={{ baseOpacity: 1 }}
+            />
           </mesh>
         );
       })}
@@ -92,6 +127,35 @@ export function RoomView({ room, openings }: { room: Room; openings: Opening[] }
   const W = room.width * MM;
   const D = room.depth * MM;
   const walls: Wall[] = ["north", "south", "east", "west"];
+  const groups = useRef<Partial<Record<Wall, THREE.Group>>>({});
+
+  // カメラ側の壁を薄くして、部屋の中が見えるようにする。
+  // カメラを回すと、薄くなる壁も追従して切り替わる。
+  useFrame(({ camera }, delta) => {
+    const cx = camera.position.x;
+    const cz = camera.position.z;
+    const len = Math.hypot(cx, cz) || 1;
+    const dx = cx / len;
+    const dz = cz / len;
+    const k = 1 - Math.exp(-delta * 10); // なめらかに追従させる
+    for (const wall of walls) {
+      const g = groups.current[wall];
+      if (!g) continue;
+      const [nx, nz] = WALL_NORMAL[wall];
+      const dot = nx * dx + nz * dz; // カメラが壁の側にいるほど1に近い
+      const t = Math.min(1, Math.max(0, (dot - 0.05) / 0.5));
+      const smooth = t * t * (3 - 2 * t);
+      const factor = 1 - smooth * 0.92; // 最も薄いとき約8%
+      g.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const mat = mesh.material as THREE.MeshStandardMaterial;
+        const base = (mat.userData.baseOpacity as number | undefined) ?? 1;
+        mat.opacity += (base * factor - mat.opacity) * k;
+      });
+    }
+  });
+
   return (
     <group>
       {/* 床 */}
@@ -105,6 +169,9 @@ export function RoomView({ room, openings }: { room: Room; openings: Opening[] }
           room={room}
           wall={w}
           openings={openings.filter((o) => o.wall === w)}
+          groupRef={(g) => {
+            groups.current[w] = g ?? undefined;
+          }}
         />
       ))}
     </group>

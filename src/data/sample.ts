@@ -10,7 +10,8 @@ export const sampleOpenings: Opening[] = [
 
 export const sampleFurniture: Furniture[] = [
   { name: "ソファ", w: 1800, d: 850, h: 800, kind: "sofa" },
-  { name: "TVボード", w: 1600, d: 400, h: 450, kind: "tv" },
+  // TVは台+画面の合計。hは台と画面を合わせた高さ
+  { name: "TV", w: 1600, d: 400, h: 1150, kind: "tv" },
   { name: "テーブル", w: 1100, d: 600, h: 400, kind: "table" },
   { name: "棚", w: 900, d: 400, h: 1800, kind: "shelf" },
 ];

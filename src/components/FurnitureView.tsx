@@ -49,26 +49,42 @@ function usePreparedModel(url: string): { object: THREE.Group; size: THREE.Vecto
   }, [scene]);
 }
 
-// 単体モデルを外形ボックス内に一様スケールで収める
+// 単体モデルを外形ボックスにぴったり収める (軸ごとにスケール)。
+// 一様スケールだと、制限になっていない軸の寸法を変更しても表示に反映されなかった。
+// 配置検討用アプリなので「見た目の大きさ = エンジンの外形ボックス」を優先する。
 function FittedSingleModel({ url, box }: { url: string; box: Box3D }) {
   const { object, size } = usePreparedModel(url);
-  const scale = Math.min(box.w / size.x, box.d / size.z, box.h / size.y);
-  return <primitive object={object} scale={scale} />;
+  return (
+    <primitive
+      object={object}
+      scale={[box.w / size.x, box.h / size.y, box.d / size.z]}
+    />
+  );
 }
 
-// TVボード: 台 (下) + 画面 (上) を積み重ねてボックス内に収める
+// TV: 台 (下) + 画面 (上) を積み重ねてボックス内に収める。
+// ボックス高さは、幅に合わせたときの自然な高さの比で台と画面に配分する。
 function FittedTvModel({ urls, box }: { urls: string[]; box: Box3D }) {
   const stand = usePreparedModel(urls[0]);
   const screen = usePreparedModel(urls[1]);
-  const standScale = Math.min(box.w / stand.size.x, box.d / stand.size.z);
-  const screenScale = Math.min(box.w / screen.size.x, box.d / screen.size.z);
-  const totalH = stand.size.y * standScale + screen.size.y * screenScale;
-  const k = totalH > box.h ? box.h / totalH : 1;
-  const standH = stand.size.y * standScale * k;
+  const standNatH = stand.size.y * (box.w / stand.size.x);
+  const screenNatH = screen.size.y * (box.w / screen.size.x);
+  const frac = Math.min(0.65, Math.max(0.3, standNatH / (standNatH + screenNatH)));
+  const standH = box.h * frac;
+  const screenH = box.h - standH;
+  const screenScaleX = box.w / screen.size.x;
   return (
     <group>
-      <primitive object={stand.object} scale={standScale * k} />
-      <primitive object={screen.object} scale={screenScale * k} position={[0, standH, 0]} />
+      <primitive
+        object={stand.object}
+        scale={[box.w / stand.size.x, standH / stand.size.y, box.d / stand.size.z]}
+      />
+      {/* 画面の奥行は幅に比例させて薄さを保つ */}
+      <primitive
+        object={screen.object}
+        scale={[screenScaleX, screenH / screen.size.y, screenScaleX]}
+        position={[0, standH, 0]}
+      />
     </group>
   );
 }

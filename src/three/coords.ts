@@ -24,6 +24,8 @@ export function placementRotationY(f: Furniture, p: Placement): number {
 }
 
 // 配置 -> three 上の中心位置 [x, 0, z] と回転角、外形ボックス寸法 (m)
+// box は家具ローカル座標の外形 (回転前の寸法)。回転は group 側で行うため、
+// ここで回転後の寸法を渡すと、90°回転した案でモデルが縮んで表示されてしまう。
 export function placementTransform(
   room: Room,
   f: Furniture,
@@ -34,7 +36,7 @@ export function placementTransform(
   return {
     position,
     rotationY: placementRotationY(f, p),
-    box: { w: w * MM, d: d * MM, h: f.h * MM },
+    box: { w: f.w * MM, d: f.d * MM, h: f.h * MM },
   };
 }
 

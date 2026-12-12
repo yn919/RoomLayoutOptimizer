@@ -21,14 +21,6 @@ const OPENING_TYPE_NAMES: Record<Opening["type"], string> = {
   window: "窓",
 };
 
-const KIND_NAMES: Record<Furniture["kind"], string> = {
-  sofa: "ソファ",
-  tv: "TV",
-  table: "テーブル",
-  shelf: "棚",
-};
-const KINDS: Furniture["kind"][] = ["sofa", "tv", "table", "shelf"];
-
 function ScoreBar({ label, value, max }: { label: string; value: number; max: number }) {
   const pct = Math.max(0, Math.min(100, (value / max) * 100));
   return (
@@ -95,16 +87,9 @@ function validateInputs(room: Room, openings: Opening[], furniture: Furniture[])
     }
   });
 
-  if (furniture.length === 0) errors.push("家具が1つもありません。家具を追加してください。");
-  const names = new Set<string>();
-  furniture.forEach((f, i) => {
-    const label = f.name.trim() ? `家具「${f.name}」` : `家具${i + 1}`;
-    if (!f.name.trim()) {
-      errors.push(`家具${i + 1}：名前を入力してください。`);
-    } else if (names.has(f.name)) {
-      errors.push(`家具「${f.name}」：名前が重複しています。`);
-    }
-    names.add(f.name);
+  // 家具はモデル対応のため4点固定 (追加・削除・改名はできない)。サイズのみ変更できる。
+  furniture.forEach((f) => {
+    const label = `家具「${f.name}」`;
     if (notPositive(f.w)) errors.push(`${label}：幅は0より大きい数値を入力してください。`);
     if (notPositive(f.d)) errors.push(`${label}：奥行は0より大きい数値を入力してください。`);
     if (notPositive(f.h)) errors.push(`${label}：高さは0より大きい数値を入力してください。`);
@@ -143,16 +128,6 @@ export default function App() {
     setRequestedInput(input);
     generate(input.room, input.openings, input.furniture);
   };
-
-  // 初回はサンプル条件で自動生成する
-  useEffect(() => {
-    requestGenerate({
-      room: sampleRoom,
-      openings: sampleOpenings,
-      furniture: sampleFurniture,
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [generate]);
 
   // 新しい提案が返ってきたら、選択中の案を1番目に戻す
   useEffect(() => {
@@ -197,12 +172,6 @@ export default function App() {
 
   const addOpening = () =>
     setOpenings((prev) => [...prev, { type: "window", wall: "south", offset: 0, width: 900 }]);
-  const addFurniture = () =>
-    setFurniture((prev) => {
-      let n = prev.length + 1;
-      while (prev.some((f) => f.name === `家具${n}`)) n++;
-      return [...prev, { name: `家具${n}`, w: 800, d: 400, h: 800, kind: "shelf" as const }];
-    });
 
   return (
     <div className="app">
@@ -275,33 +244,12 @@ export default function App() {
           ＋ 開口部を追加
         </button>
 
-        <h2>家具</h2>
+        <h2>家具（mm）</h2>
+        <p className="note">家具は4点固定です。サイズだけ変更できます。</p>
         {furniture.map((f, i) => (
-          <div className="item-card" key={i}>
+          <div className="item-card" key={f.kind}>
             <div className="item-head">
-              <input
-                type="text"
-                className="item-name-input"
-                value={f.name}
-                onChange={(e) => patchFurniture(i, { name: e.target.value })}
-              />
-              <select
-                value={f.kind}
-                onChange={(e) => patchFurniture(i, { kind: e.target.value as Furniture["kind"] })}
-              >
-                {KINDS.map((k) => (
-                  <option key={k} value={k}>
-                    {KIND_NAMES[k]}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                className="remove-button"
-                onClick={() => setFurniture((prev) => prev.filter((_, j) => j !== i))}
-              >
-                削除
-              </button>
+              <span className="item-name">{f.name}</span>
             </div>
             <div className="field-row field-row-3">
               <NumberField
@@ -322,9 +270,6 @@ export default function App() {
             </div>
           </div>
         ))}
-        <button type="button" className="add-button" onClick={addFurniture}>
-          ＋ 家具を追加
-        </button>
 
         {errors.length > 0 && (
           <ul className="errors">
@@ -355,6 +300,9 @@ export default function App() {
           previewPlacements={generating ? preview : null}
           generation={generation}
         />
+        {layouts.length === 0 && !generating && (
+          <div className="view-hint">左パネルで条件を決めて「提案を生成」を押してください</div>
+        )}
         {generating && (
           <div className="generating-overlay">
             <div className="generating-box">

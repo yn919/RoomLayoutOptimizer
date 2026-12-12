@@ -102,6 +102,9 @@ export function layoutReasons(
       } else {
         caution.push({ priority: 35, text: "テーブルがソファの正面からずれている" });
       }
+      if ((table.rot - sofa.rot) % 180 !== 0) {
+        caution.push({ priority: 36, text: "テーブルの長辺がソファと平行でない" });
+      }
     }
   }
 
@@ -149,6 +152,31 @@ export function layoutReasons(
       caution.push({ priority: 28, text: `ドアの近くに「${near.name}」がある` });
     } else {
       good.push({ priority: 50, text: "ドア付近が空いている" });
+    }
+  }
+
+  // 向き: 正面が接している壁を向いている家具 (棚の開口が壁側など)
+  {
+    const bad = placements.find((p) => {
+      const q = fp(p);
+      if (q.f.kind === "table") return false;
+      const fv = facing(q.f.kind, p.rot);
+      const touched: [number, number][] = [];
+      if (p.y <= 10) touched.push([0, -1]);
+      if (p.y + q.d >= room.depth - 10) touched.push([0, 1]);
+      if (p.x <= 10) touched.push([-1, 0]);
+      if (p.x + q.w >= room.width - 10) touched.push([1, 0]);
+      return touched.some(([nx, ny]) => fv[0] * nx + fv[1] * ny >= 0.5);
+    });
+    if (bad) {
+      const q = fp(bad);
+      caution.push({
+        priority: 15,
+        text:
+          q.f.kind === "shelf"
+            ? `「${bad.name}」の開口が壁側を向いている`
+            : `「${bad.name}」の正面が壁を向いている`,
+      });
     }
   }
 

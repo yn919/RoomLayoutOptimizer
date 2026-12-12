@@ -26,6 +26,14 @@ export function facing(kind: string, rot: number): [number, number] {
   return kind === "tv" ? [-v[0], -v[1]] as [number, number] : v;
 }
 
+// 希望する正面ベクトルになる rot を返す (TVは画面が逆向きな分ずらす)
+function rotForFacing(kind: string, fv: [number, number]): Placement["rot"] {
+  const base: [number, number][] = [[0, 1], [1, 0], [0, -1], [-1, 0]];
+  const idx = base.findIndex(([x, y]) => x === fv[0] && y === fv[1]);
+  const rot = idx * 90;
+  return ((kind === "tv" ? rot + 180 : rot) % 360) as Placement["rot"];
+}
+
 function overlap(ax: number, ay: number, aw: number, ad: number, bx: number, by: number, bw: number, bd: number): boolean {
   return ax < bx + bw && ax + aw > bx && ay < by + bd && ay + ad > by;
 }
@@ -145,7 +153,7 @@ export function scoreLayout(room: Room, openings: Opening[], furniture: Furnitur
       const a = fp(sofa), b = fp(tv);
       const dx = b.cx - a.cx, dy = b.cy - a.cy;
       const dist = Math.hypot(dx, dy);
-      const screenW = tv.rot % 180 === 0 ? b.w : b.d; // 画面の横幅 (TVボード幅で近似)
+      const screenW = tv.rot % 180 === 0 ? b.w : b.d; // 画面の横幅 (家具の幅で近似)
       const angDeg = 2 * Math.atan2(screenW / 2, dist) * 180 / Math.PI;
       const distScore = angDeg >= 30 && angDeg <= 40 ? 1 : angDeg > 40 ? Math.max(0, 1 - (angDeg - 40) / 20) : Math.max(0, 1 - (30 - angDeg) / 10);
       const sf = facing("sofa", sofa.rot), tf = facing("tv", tv.rot);
@@ -180,7 +188,9 @@ export function scoreLayout(room: Room, openings: Opening[], furniture: Furnitur
         const gap = forward - sofaExt - tableExt;
         const fScore = gap >= 300 && gap <= 450 ? 1 : gap < 300 ? Math.max(0, 1 - (300 - gap) / 200) : Math.max(0, 1 - (gap - 450) / 350);
         const lScore = lateral <= 250 ? 1 : Math.max(0, 1 - (lateral - 250) / 1000);
-        tableScore = 0.5 * fScore + 0.5 * lScore;
+        // テーブルの長辺がソファと平行か (向きも採点する。2026-12-12 ユーザー指摘)
+        const alignScore = (table.rot - sofa.rot) % 180 === 0 ? 1 : 0;
+        tableScore = 0.4 * fScore + 0.4 * lScore + 0.2 * alignScore;
       }
       tvSofa = 30 * (0.32 * distScore + 0.14 * sofaFace + 0.14 * tvFace + 0.20 * tableScore + 0.20 * sightScore);
     }
@@ -222,14 +232,31 @@ export function scoreLayout(room: Room, openings: Opening[], furniture: Furnitur
 
   // 壁付け・余白15 (統合): 壁付けの割合 (0.5) + 余白の偏りのなさ (0.5)。
   // 数値基準は調査しても見つからなかったため「設計上の好み指標」として小さく統合した (2026-12-01)。
+  // 壁付けは向きも見る (2026-12-12 ユーザー指摘): 背面を壁に向けて正面が部屋側を
+  // 向いているとき満点、側面が壁なら部分点、正面が壁を向いている (棚の開口が
+  // 壁側など) 場合は壁付けとして数えない。
   let wallMargin = 0;
   {
     const targets = placements.filter((p) => fp(p).f.kind !== "table");
-    const touching = targets.filter((p) => {
+    const wallCredit = (p: Placement): number => {
       const q = fp(p);
-      return p.x <= 10 || p.y <= 10 || p.x + q.w >= room.width - 10 || p.y + q.d >= room.depth - 10;
-    }).length;
-    const wallRatio = targets.length ? touching / targets.length : 0;
+      const fv = facing(q.f.kind, p.rot);
+      const touched: [number, number][] = []; // 接している壁の外向き法線
+      if (p.y <= 10) touched.push([0, -1]); // 南壁
+      if (p.y + q.d >= room.depth - 10) touched.push([0, 1]); // 北壁
+      if (p.x <= 10) touched.push([-1, 0]); // 西壁
+      if (p.x + q.w >= room.width - 10) touched.push([1, 0]); // 東壁
+      if (touched.length === 0) return 0;
+      return Math.max(
+        ...touched.map(([nx, ny]) => {
+          const dot = fv[0] * nx + fv[1] * ny;
+          return dot <= -0.5 ? 1 : dot >= 0.5 ? 0 : 0.4;
+        })
+      );
+    };
+    const wallRatio = targets.length
+      ? targets.reduce((a, p) => a + wallCredit(p), 0) / targets.length
+      : 0;
     const quads = [0, 0, 0, 0];
     const cell = 200;
     for (let y = 0; y < room.depth; y += cell) for (let x = 0; x < room.width; x += cell) {
@@ -253,15 +280,27 @@ function randomLayout(room: Room, openings: Opening[], furniture: Furniture[], r
   for (const f of ordered) {
     let ok: Placement | null = null;
     for (let attempt = 0; attempt < 60 && !ok; attempt++) {
-      const rot = ([0, 90, 180, 270] as const)[Math.floor(rnd() * 4)];
-      const { w, d } = dims(f, rot);
-      const maxX = Math.floor((room.width - w) / GRID), maxY = Math.floor((room.depth - d) / GRID);
-      if (maxX < 0 || maxY < 0) return null;
+      let rot = ([0, 90, 180, 270] as const)[Math.floor(rnd() * 4)] as Placement["rot"];
+      let { w, d } = dims(f, rot);
+      let maxX = Math.floor((room.width - w) / GRID), maxY = Math.floor((room.depth - d) / GRID);
+      if (maxX < 0 || maxY < 0) continue;
       let x = Math.floor(rnd() * (maxX + 1)) * GRID;
       let y = Math.floor(rnd() * (maxY + 1)) * GRID;
       if (rnd() < 0.6) {
-        // 壁付け優先: 1辺を壁に寄せる
+        // 壁付け優先: 1辺を壁に寄せる。その際、背面が壁を向く向き
+        // (正面が部屋側) を優先する (2026-12-12 向きの考慮)
         const wallPick = Math.floor(rnd() * 4);
+        if (rnd() < 0.85) {
+          // 南壁→北向き / 北壁→南向き / 西壁→東向き / 東壁→西向き
+          const desired: [number, number][] = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+          rot = rotForFacing(f.kind, desired[wallPick]);
+          ({ w, d } = dims(f, rot));
+          maxX = Math.floor((room.width - w) / GRID);
+          maxY = Math.floor((room.depth - d) / GRID);
+          if (maxX < 0 || maxY < 0) continue;
+          x = Math.floor(rnd() * (maxX + 1)) * GRID;
+          y = Math.floor(rnd() * (maxY + 1)) * GRID;
+        }
         if (wallPick === 0) y = 0; else if (wallPick === 1) y = maxY * GRID;
         else if (wallPick === 2) x = 0; else x = maxX * GRID;
       }
