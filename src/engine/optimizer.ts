@@ -23,7 +23,9 @@ export function dims(f: Furniture, rot: number): { w: number; d: number } {
 export function facing(kind: string, rot: number): [number, number] {
   const base: [number, number][] = [[0, 1], [1, 0], [0, -1], [-1, 0]];
   const v = base[((rot / 90) % 4 + 4) % 4];
-  return kind === "tv" ? [-v[0], -v[1]] as [number, number] : v;
+  if (kind !== "tv") return v;
+  // -0 を避けるため 0 に正規化する
+  return [v[0] === 0 ? 0 : -v[0], v[1] === 0 ? 0 : -v[1]];
 }
 
 // 希望する正面ベクトルになる rot を返す (TVは画面が逆向きな分ずらす)
