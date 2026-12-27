@@ -4,7 +4,7 @@
 // 測定方法と閾値・帯域はエンジンの採点基準 (trial/scoring-evidence.md) に合わせている:
 //   視野角の満点帯 30〜40° (THX/SMPTE)、ソファ〜テーブル推奨 300〜450mm、
 //   視線を遮る家具の高さ 1200mm 以上、窓の前 600mm 以内、ドア付近 600mm 以内。
-import { dims, facing } from "./optimizer";
+import { dims, facing, furnitureOccupancy } from "./optimizer";
 import type { Furniture, Layout, Opening, Placement, Room, Wall } from "./optimizer";
 
 export interface LayoutReasons {
@@ -128,12 +128,19 @@ export function layoutReasons(
 
   const win = openings.find((o) => o.type === "window");
   if (win) {
+    const sill = win.sill ?? 900;
     const inFront = placements.find((p) => {
       const q = fp(p);
-      return distToWall(p, q, win.wall) < 600 && spanOverlap(p, q, win);
+      return distToWall(p, q, win.wall) < 600 && spanOverlap(p, q, win) && q.f.h > sill;
     });
     if (inFront) {
-      caution.push({ priority: 20, text: `窓の前に「${inFront.name}」がある` });
+      caution.push({
+        priority: 20,
+        text:
+          sill <= 100
+            ? `掃き出し窓の前に「${inFront.name}」があり、ベランダに出にくい`
+            : `窓の前に「${inFront.name}」がある`,
+      });
     } else {
       good.push({ priority: 40, text: "窓の前に家具なし" });
     }
@@ -177,6 +184,34 @@ export function layoutReasons(
             ? `「${bad.name}」の開口が壁側を向いている`
             : `「${bad.name}」の正面が壁を向いている`,
       });
+    }
+  }
+
+  // 家具占有率 (狭い部屋に家具が多い窮屈さ)
+  {
+    const occ = furnitureOccupancy(room, furniture);
+    if (occ > 0.45) {
+      caution.push({
+        priority: 25,
+        text: `家具が多く窮屈です（占有率${Math.round(occ * 100)}%）`,
+      });
+    }
+  }
+
+  // ベッドの頭側が壁に付いているか (正面=足側が壁と反対を向く)
+  {
+    const bed = byKind("bed");
+    if (bed) {
+      const q = fp(bed);
+      const fv = facing("bed", bed.rot);
+      const touched: [number, number][] = [];
+      if (bed.y <= 10) touched.push([0, -1]);
+      if (bed.y + q.d >= room.depth - 10) touched.push([0, 1]);
+      if (bed.x <= 10) touched.push([-1, 0]);
+      if (bed.x + q.w >= room.width - 10) touched.push([1, 0]);
+      if (touched.some(([nx, ny]) => fv[0] * nx + fv[1] * ny <= -0.5)) {
+        good.push({ priority: 45, text: "ベッドの頭側が壁に付いている" });
+      }
     }
   }
 

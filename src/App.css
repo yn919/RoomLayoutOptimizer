@@ -508,3 +508,52 @@
     font-size: 15px;
   }
 }
+
+/* --- ワンルーム化 (2026-12-27): 部屋プリセット・家具カタログ・占有率 --- */
+.preset-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.preset-button {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 8px 18px;
+  background: #fff;
+  border: 2px solid #d8d0bf;
+  border-radius: 8px;
+  color: #6b6353;
+  cursor: pointer;
+}
+
+.preset-button.selected {
+  border-color: #b4552d;
+  background: #fdf3ec;
+  color: #b4552d;
+}
+
+.preset-custom {
+  font-size: 12px;
+  color: #8a8172;
+}
+
+.catalog-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.catalog-toggle input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #b4552d;
+  cursor: pointer;
+}
+
+.occupancy-high {
+  color: #9c3a1e;
+}

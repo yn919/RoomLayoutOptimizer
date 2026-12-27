@@ -46,26 +46,41 @@ export function placementTransform(
 // TV台は扉・棚の開口が +Z側 / 棚は開口が +Z側(前後対称に近い)。すべて +Z前提で正しい。
 // 確認画像: furniture-layout-2027-plan/model-orientation-check.png。
 export const MODEL_ROT_OFFSET: Record<Furniture["kind"], number> = {
+  bed: 0,
   sofa: 0,
   tv: 0,
   table: 0,
   shelf: 0,
+  desk: 0,
+  chair: 0,
+  wardrobe: 0,
+  plant: 0,
 };
 
 // 種別 -> モデルファイル (public/models/)。tv は画面 + 台の2モデルで構成する。
 export const MODEL_FILES: Record<Furniture["kind"], string[]> = {
+  bed: ["/models/bed.glb"],
   sofa: ["/models/sofa.glb"],
   tv: ["/models/tv-stand.glb", "/models/tv.glb"],
   table: ["/models/table.glb"],
   shelf: ["/models/shelf.glb"],
+  desk: ["/models/desk.glb"],
+  chair: ["/models/chair.glb"],
+  wardrobe: ["/models/wardrobe.glb"],
+  plant: ["/models/plant.glb"],
 };
 
 // 箱フォールバック時の色分け
 export const KIND_COLORS: Record<Furniture["kind"], string> = {
+  bed: "#7a9e7e",
   sofa: "#c96f4a",
   tv: "#4a6fa5",
   table: "#8a9a5b",
   shelf: "#8d6e63",
+  desk: "#a1887f",
+  chair: "#90a4ae",
+  wardrobe: "#6d4c41",
+  plant: "#558b2f",
 };
 
 // 3Dラベル (役割つき)

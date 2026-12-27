@@ -6,8 +6,6 @@ import { MM } from "../three/coords";
 
 const WALL_H = 2.4; // 壁の高さ (m)
 const THICK = 0.08; // 壁の厚み (m)
-const SILL_H = 0.9; // 窓の下端
-const WINDOW_TOP = 2.1; // 窓の上端
 const DOOR_TOP = 2.05; // ドアの上端
 
 // 壁の外向き法線 (three座標の水平成分)。カメラがその壁の側にあると
@@ -40,9 +38,12 @@ function wallSegments(lengthMm: number, openings: Opening[]): Seg[] {
     fullWall(cursor, o.offset);
     const end = o.offset + o.width;
     if (o.type === "window") {
-      segs.push({ from: o.offset, to: end, y0: 0, y1: SILL_H, kind: "wall" });
-      segs.push({ from: o.offset, to: end, y0: SILL_H, y1: WINDOW_TOP, kind: "glass" });
-      segs.push({ from: o.offset, to: end, y0: WINDOW_TOP, y1: WALL_H, kind: "wall" });
+      // 窓の下端 (sill) と高さ (height) でガラス範囲が決まる。下端0で掃き出し窓。
+      const sill = Math.min(WALL_H, Math.max(0, (o.sill ?? 900) / 1000));
+      const top = Math.min(WALL_H, sill + Math.max(0, (o.height ?? 1200) / 1000));
+      if (sill > 0) segs.push({ from: o.offset, to: end, y0: 0, y1: sill, kind: "wall" });
+      if (top > sill) segs.push({ from: o.offset, to: end, y0: sill, y1: top, kind: "glass" });
+      if (top < WALL_H) segs.push({ from: o.offset, to: end, y0: top, y1: WALL_H, kind: "wall" });
     } else {
       // ドア: 下は開口として空け、上部だけ壁
       segs.push({ from: o.offset, to: end, y0: DOOR_TOP, y1: WALL_H, kind: "wall" });
