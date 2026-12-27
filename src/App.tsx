@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
-import type { Furniture, Opening, Placement, Room, Wall } from "./engine/optimizer";
-import { sampleFurniture, sampleOpenings, sampleRoom } from "./data/sample";
+import type { Furniture, Opening, Placement, Room } from "./engine/optimizer";
+import { furnitureOccupancy } from "./engine/optimizer";
+import { furnitureCatalog, roomPresets, sampleOpenings, sampleRoom } from "./data/sample";
+import type { CatalogItem } from "./data/sample";
 import { layoutReasons } from "./engine/reasons";
 import { useOptimizer } from "./hooks/useOptimizer";
 import type { OptimizerInput } from "./hooks/useOptimizer";
@@ -8,18 +10,9 @@ import { randomPreviewLayout } from "./three/preview";
 import { Scene } from "./components/Scene";
 import "./App.css";
 
-const WALL_NAMES: Record<Wall, string> = {
-  north: "北",
-  south: "南",
-  east: "東",
-  west: "西",
-};
-const WALLS: Wall[] = ["north", "south", "east", "west"];
-
-const OPENING_TYPE_NAMES: Record<Opening["type"], string> = {
-  door: "ドア",
-  window: "窓",
-};
+interface CatalogState extends CatalogItem {
+  enabled: boolean;
+}
 
 function ScoreBar({ label, value, max }: { label: string; value: number; max: number }) {
   const pct = Math.max(0, Math.min(100, (value / max) * 100));
@@ -30,7 +23,7 @@ function ScoreBar({ label, value, max }: { label: string; value: number; max: nu
         <div className="score-fill" style={{ width: `${pct}%` }} />
       </div>
       <span className="score-value">
-        {value.toFixed(1)}/{max}
+        {value.toFixed(1)}/{Math.round(max)}
       </span>
     </div>
   );
@@ -66,9 +59,10 @@ function validateInputs(room: Room, openings: Opening[], furniture: Furniture[])
   if (notPositive(room.width)) errors.push("部屋の幅は0より大きい数値を入力してください。");
   if (notPositive(room.depth)) errors.push("部屋の奥行は0より大きい数値を入力してください。");
 
-  openings.forEach((o, i) => {
-    const label = `開口部${i + 1}（${OPENING_TYPE_NAMES[o.type]}・${WALL_NAMES[o.wall]}の壁）`;
-    const wallLen = o.wall === "north" || o.wall === "south" ? room.width : room.depth;
+  // 開口部は南窓・北ドア固定 (2026-12-27 ワンルーム化)
+  openings.forEach((o) => {
+    const label = o.type === "window" ? "窓（南の壁）" : "ドア（北の壁）";
+    const wallLen = room.width;
     if (!Number.isFinite(o.offset) || o.offset < 0) {
       errors.push(`${label}：位置は0以上の数値を入力してください。`);
     }
@@ -85,9 +79,26 @@ function validateInputs(room: Room, openings: Opening[], furniture: Furniture[])
         `${label}：位置＋幅（${o.offset + o.width}mm）が壁の長さ（${wallLen}mm）を超えています。`
       );
     }
+    if (o.type === "window") {
+      if (notPositive(o.height ?? NaN)) {
+        errors.push("窓：高さは0より大きい数値を入力してください。");
+      }
+      if (!Number.isFinite(o.sill) || (o.sill ?? -1) < 0) {
+        errors.push("窓：下端の高さは0以上の数値を入力してください。");
+      }
+      if (
+        Number.isFinite(o.sill) &&
+        Number.isFinite(o.height) &&
+        (o.sill ?? 0) + (o.height ?? 0) > 2400
+      ) {
+        errors.push("窓：下端の高さ＋高さが天井（2400mm）を超えています。");
+      }
+    }
   });
 
-  // 家具はモデル対応のため4点固定 (追加・削除・改名はできない)。サイズのみ変更できる。
+  if (furniture.length === 0) {
+    errors.push("家具を1点以上入れてください。");
+  }
   furniture.forEach((f) => {
     const label = `家具「${f.name}」`;
     if (notPositive(f.w)) errors.push(`${label}：幅は0より大きい数値を入力してください。`);
@@ -115,7 +126,12 @@ function validateInputs(room: Room, openings: Opening[], furniture: Furniture[])
 export default function App() {
   const [room, setRoom] = useState<Room>({ ...sampleRoom });
   const [openings, setOpenings] = useState<Opening[]>(() => sampleOpenings.map((o) => ({ ...o })));
-  const [furniture, setFurniture] = useState<Furniture[]>(() => sampleFurniture.map((f) => ({ ...f })));
+  const [catalog, setCatalog] = useState<CatalogState[]>(() =>
+    furnitureCatalog.map((c) => ({ ...c, enabled: c.defaultOn }))
+  );
+  const furniture: Furniture[] = catalog
+    .filter((c) => c.enabled)
+    .map(({ name, w, d, h, kind }) => ({ name, w, d, h, kind }));
   const [selected, setSelected] = useState(0);
   const { layouts, generatedInput, generating, failed, generate, generation } = useOptimizer();
   // 生成リクエストに使った入力。生成中は3D表示をこの条件に合わせ、
@@ -175,11 +191,13 @@ export default function App() {
 
   const patchOpening = (i: number, patch: Partial<Opening>) =>
     setOpenings((prev) => prev.map((o, j) => (j === i ? { ...o, ...patch } : o)));
-  const patchFurniture = (i: number, patch: Partial<Furniture>) =>
-    setFurniture((prev) => prev.map((f, j) => (j === i ? { ...f, ...patch } : f)));
+  const patchCatalog = (i: number, patch: Partial<CatalogState>) =>
+    setCatalog((prev) => prev.map((c, j) => (j === i ? { ...c, ...patch } : c)));
 
-  const addOpening = () =>
-    setOpenings((prev) => [...prev, { type: "window", wall: "south", offset: 0, width: 900 }]);
+  const occupancy = furnitureOccupancy(room, furniture);
+  const activePreset = roomPresets.find(
+    (p) => p.room.width === room.width && p.room.depth === room.depth
+  );
 
   return (
     <div className="app">
@@ -192,53 +210,42 @@ export default function App() {
       {/* 左: 入力パネル (ステップ3-2で編集可能に) */}
       <aside className="panel panel-left">
         <h1>RoomLayout Optimizer</h1>
-        <p className="subtitle">家具配置の自動提案</p>
+        <p className="subtitle">一人暮らしワンルームの家具配置を自動提案</p>
 
-        <h2>部屋（mm）</h2>
+        <h2>部屋の広さ</h2>
+        <div className="preset-row">
+          {roomPresets.map((p) => (
+            <button
+              key={p.label}
+              type="button"
+              className={`preset-button${activePreset?.label === p.label ? " selected" : ""}`}
+              onClick={() => setRoom({ ...p.room })}
+            >
+              {p.label}
+            </button>
+          ))}
+          {!activePreset && <span className="preset-custom">カスタム</span>}
+        </div>
         <div className="field-row">
           <NumberField
-            label="幅"
+            label="幅（mm）"
             value={room.width}
             onChange={(v) => setRoom((r) => ({ ...r, width: v }))}
           />
           <NumberField
-            label="奥行"
+            label="奥行（mm）"
             value={room.depth}
             onChange={(v) => setRoom((r) => ({ ...r, depth: v }))}
           />
         </div>
 
-        <h2>開口部</h2>
+        <h2>窓とドア</h2>
         {openings.map((o, i) => (
-          <div className="item-card" key={i}>
+          <div className="item-card" key={o.type}>
             <div className="item-head">
-              <select
-                value={o.type}
-                onChange={(e) => patchOpening(i, { type: e.target.value as Opening["type"] })}
-              >
-                {(Object.keys(OPENING_TYPE_NAMES) as Opening["type"][]).map((t) => (
-                  <option key={t} value={t}>
-                    {OPENING_TYPE_NAMES[t]}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={o.wall}
-                onChange={(e) => patchOpening(i, { wall: e.target.value as Wall })}
-              >
-                {WALLS.map((w) => (
-                  <option key={w} value={w}>
-                    {WALL_NAMES[w]}の壁
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                className="remove-button"
-                onClick={() => setOpenings((prev) => prev.filter((_, j) => j !== i))}
-              >
-                削除
-              </button>
+              <span className="item-name">
+                {o.type === "window" ? "窓（南の壁・ベランダ側）" : "ドア（北の壁・玄関側）"}
+              </span>
             </div>
             <div className="field-row">
               <NumberField
@@ -252,36 +259,65 @@ export default function App() {
                 onChange={(v) => patchOpening(i, { width: v })}
               />
             </div>
+            {o.type === "window" && (
+              <div className="field-row">
+                <NumberField
+                  label="高さ（mm）"
+                  value={o.height ?? 2000}
+                  onChange={(v) => patchOpening(i, { height: v })}
+                />
+                <NumberField
+                  label="下端の高さ（mm）"
+                  value={o.sill ?? 0}
+                  onChange={(v) => patchOpening(i, { sill: v })}
+                />
+              </div>
+            )}
+            {o.type === "window" && (
+              <p className="note">下端の高さ0mmで床まで開く掃き出し窓、900mm程度で腰窓になります。</p>
+            )}
           </div>
         ))}
-        <button type="button" className="add-button" onClick={addOpening}>
-          ＋ 開口部を追加
-        </button>
 
-        <h2>家具（mm）</h2>
-        <p className="note">家具は4点固定です。サイズだけ変更できます。</p>
-        {furniture.map((f, i) => (
-          <div className="item-card" key={f.kind}>
+        <h2>家具</h2>
+        <p className="note">
+          チェックで出し入れできます。家具占有率{" "}
+          <strong className={occupancy > 0.45 ? "occupancy-high" : undefined}>
+            {Math.round(occupancy * 100)}%
+          </strong>
+          {occupancy > 0.45 ? "（窮屈です。家具を減らすか部屋を広くしてください）" : ""}
+        </p>
+        {catalog.map((c, i) => (
+          <div className="item-card" key={c.kind}>
             <div className="item-head">
-              <span className="item-name">{f.name}</span>
+              <label className="catalog-toggle">
+                <input
+                  type="checkbox"
+                  checked={c.enabled}
+                  onChange={(e) => patchCatalog(i, { enabled: e.target.checked })}
+                />
+                <span className="item-name">{c.name}</span>
+              </label>
             </div>
-            <div className="field-row field-row-3">
-              <NumberField
-                label="幅"
-                value={f.w}
-                onChange={(v) => patchFurniture(i, { w: v })}
-              />
-              <NumberField
-                label="奥行"
-                value={f.d}
-                onChange={(v) => patchFurniture(i, { d: v })}
-              />
-              <NumberField
-                label="高さ"
-                value={f.h}
-                onChange={(v) => patchFurniture(i, { h: v })}
-              />
-            </div>
+            {c.enabled && (
+              <div className="field-row field-row-3">
+                <NumberField
+                  label="幅"
+                  value={c.w}
+                  onChange={(v) => patchCatalog(i, { w: v })}
+                />
+                <NumberField
+                  label="奥行"
+                  value={c.d}
+                  onChange={(v) => patchCatalog(i, { d: v })}
+                />
+                <NumberField
+                  label="高さ"
+                  value={c.h}
+                  onChange={(v) => patchCatalog(i, { h: v })}
+                />
+              </div>
+            )}
           </div>
         ))}
 
@@ -358,10 +394,12 @@ export default function App() {
                 </span>
                 <span className="proposal-total">{s.total.toFixed(1)}点</span>
               </div>
-              <ScoreBar label="動線" value={s.flow} max={35} />
-              <ScoreBar label="TV-ソファ" value={s.tvSofa} max={30} />
-              <ScoreBar label="開口部" value={s.openings} max={20} />
-              <ScoreBar label="壁付け・余白" value={s.wallMargin} max={15} />
+              <ScoreBar label="動線" value={s.flow} max={s.max.flow} />
+              {s.max.tvSofa > 0 && (
+                <ScoreBar label="TV-ソファ" value={s.tvSofa} max={s.max.tvSofa} />
+              )}
+              <ScoreBar label="開口部" value={s.openings} max={s.max.openings} />
+              <ScoreBar label="壁付け・余白" value={s.wallMargin} max={s.max.wallMargin} />
               {(reasons.good.length > 0 || reasons.caution) && (
                 <div className="reasons">
                   {reasons.good.map((g, j) => (
@@ -377,7 +415,7 @@ export default function App() {
         })}
         {layouts.length > 0 && (
           <p className="basis-note">
-            採点の根拠：視野角30〜40°（THX／SMPTE）、通路幅600mm／780mm（UR都市機構／国土交通省告示）、ソファ〜テーブル間隔300〜450mmなど、公的な数値基準に基づきます。
+            採点の根拠：視野角30〜40°（THX／SMPTE）、通路幅600mm／780mm（UR都市機構／国土交通省告示）、ソファ〜テーブル間隔300〜450mmなど、公的な数値基準に基づきます。家具占有率の評価は独自指標です。
           </p>
         )}
       </aside>

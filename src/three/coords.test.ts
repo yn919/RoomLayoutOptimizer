@@ -21,7 +21,7 @@ describe("placementTransform", () => {
   it("中心位置がエンジン座標からthree座標へ変換される", () => {
     const sofa = sampleFurniture.find((f) => f.kind === "sofa")!;
     // ソファ rot90: 外形 850×1800、中心はエンジン座標 (425, 1500)
-    // three座標: x=(3600/2-425)/1000=1.375, z=(1500-4500/2)/1000=-0.75
+    // three座標: x=(3600/2-425)/1000=1.375, z=(1500-3600/2)/1000=-0.3
     const t = placementTransform(sampleRoom, sofa, {
       name: sofa.name,
       x: 0,
@@ -30,6 +30,6 @@ describe("placementTransform", () => {
     });
     expect(t.position[0]).toBeCloseTo(1.375);
     expect(t.position[1]).toBe(0);
-    expect(t.position[2]).toBeCloseTo(-0.75);
+    expect(t.position[2]).toBeCloseTo(-0.3);
   });
 });

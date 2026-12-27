@@ -4,11 +4,13 @@ import type { Placement } from "./optimizer";
 import { layoutReasons } from "./reasons";
 import { sampleFurniture, sampleOpenings, sampleRoom } from "../data/sample";
 
+// サンプル条件 (8畳・南窓掃き出し・北ドア) での基準配置
 const baseLayout: Placement[] = [
-  { name: "ソファ", x: 0, y: 600, rot: 90 },
-  { name: "テーブル", x: 1200, y: 800, rot: 270 },
-  { name: "TV", x: 3200, y: 600, rot: 90 },
-  { name: "棚", x: 3200, y: 2200, rot: 270 },
+  { name: "ベッド", x: 2600, y: 1600, rot: 180 },
+  { name: "ソファ", x: 0, y: 800, rot: 90 },
+  { name: "テーブル", x: 1250, y: 1150, rot: 270 },
+  { name: "TV", x: 3200, y: 0, rot: 90 },
+  { name: "棚", x: 0, y: 0, rot: 0 },
 ];
 
 function reasonsFor(placements: Placement[]) {
@@ -27,7 +29,7 @@ describe("layoutReasons", () => {
 
   it("棚の開口が壁側を向くと注意が出る", () => {
     const flipped = baseLayout.map((p) =>
-      p.name === "棚" ? { ...p, rot: 90 as const } : p
+      p.name === "棚" ? { ...p, rot: 180 as const } : p
     );
     const r = reasonsFor(flipped);
     expect(r.caution).toContain("開口が壁側");
@@ -35,7 +37,7 @@ describe("layoutReasons", () => {
 
   it("テーブルの長辺がソファと平行でないと注意が出る", () => {
     const perpendicular = baseLayout.map((p) =>
-      p.name === "テーブル" ? { ...p, x: 950, y: 1050, rot: 0 as const } : p
+      p.name === "テーブル" ? { ...p, x: 1000, y: 1400, rot: 0 as const } : p
     );
     const r = reasonsFor(perpendicular);
     // 間隔・ずれの注意が優先される場合もあるため、良い点に紛れていないことだけ確認する
